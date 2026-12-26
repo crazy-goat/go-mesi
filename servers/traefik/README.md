@@ -214,12 +214,8 @@ parsed; every other response is passed through unchanged, byte for byte.
   (`middleware.ResponseWriter.LimitOnlyIf`), but it is still buffered in full
   by the shared response writer, so the cap is not a memory guard for pages
   that are not parsed (same behaviour as the standalone proxy).
-- **Known cache caveat:** with a cache backend enabled, the core cache stores
-  only the fragment body, and a cache hit returns `isEsiResponse=false`
-  (`mesi/fetch.go`), so a signalling fragment is parsed on the first request
-  but its nested includes stay raw on later cached requests. Do not combine
-  `cacheBackend` with `parseOnHeader` until the core caches the ESI signal,
-  or avoid nested includes in cached fragments.
+- With a core build that includes #604, cached fragments retain the origin ESI
+  signal. Builds using an older core still lose that signal on a cache hit.
 
 ```yaml
 http:

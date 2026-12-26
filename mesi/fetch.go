@@ -229,11 +229,9 @@ func singleFetchUrlWithContext(requestedURL string, config EsiParserConfig, ctx 
 		// Namespace the key by the SSRF policy in effect for this fetch:
 		// caches are process-wide/shared, so without this a body fetched
 		// under a broader policy could be served to a stricter one.
-		cacheKey += securityPolicyFingerprint(config)
-		if val, ok, err := config.Cache.Get(fetchCtx, cacheKey); err != nil {
-			config.warn("cache_get_error", "key", cacheKey, "error", err.Error())
-		} else if ok {
-			return val, false, nil
+		cacheKey = fragmentCacheKey(cacheKey, config)
+		if body, isESI, ok := getCachedFragment(fetchCtx, config, cacheKey); ok {
+			return body, isESI, nil
 		}
 	}
 
@@ -257,9 +255,9 @@ func singleFetchUrlWithContext(requestedURL string, config EsiParserConfig, ctx 
 		}
 		// Double-check: another goroutine may have populated the
 		// cache while we were waiting for the slot.
-		if val, ok, _ := config.Cache.Get(fetchCtx, cacheKey); ok {
+		if body, isESI, ok := getCachedFragment(fetchCtx, config, cacheKey); ok {
 			<-lock.ch
-			return val, false, nil
+			return body, isESI, nil
 		}
 		defer func() { <-lock.ch }()
 	}
@@ -344,10 +342,11 @@ func singleFetchUrlWithContext(requestedURL string, config EsiParserConfig, ctx 
 		return "", false, fmt.Errorf("%w: upstream returned status %d", ErrUpstreamStatus, content.StatusCode)
 	}
 	contentStr := string(dataBytes)
+	isESI := IsEsiResponse(content)
 	if config.Cache != nil && cacheKey != "" {
-		if err := config.Cache.Set(fetchCtx, cacheKey, contentStr, config.CacheTTL); err != nil {
+		if err := config.Cache.Set(fetchCtx, cacheKey, encodeCachedFragment(contentStr, isESI), config.CacheTTL); err != nil {
 			config.warn("cache_set_error", "key", cacheKey, "error", err.Error())
 		}
 	}
-	return contentStr, IsEsiResponse(content), nil
+	return contentStr, isESI, nil
 }
