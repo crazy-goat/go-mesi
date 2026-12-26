@@ -457,7 +457,7 @@ When the directive is set, the whole parse is routed through libgomesi's **`Pars
 
 With an older `libgomesi.so` that lacks `ParseJson`, the nested-fragment half is ignored with a per-request warning (`mesi: mesi_parse_on_header is set but libgomesi lacks ParseJson — mesi_parse_on_header ignored for fetched fragments ...`); the top-level head filter still honours the directive. A `ParseJson` NULL fails the request closed (config errors are logged Go-side).
 
-> **Known cache caveat (shared with Caddy and Apache):** the core cache stores only the fragment body, and a cache hit reports no ESI signal. With `mesi_cache_backend` enabled, a signalling fragment is parsed on the first request but its nested includes stay raw on later cached requests. Do not combine `mesi_cache_backend` with `mesi_parse_on_header` until the core caches the ESI signal.
+Cached fragments retain the origin ESI signal.
 
 ### Example
 

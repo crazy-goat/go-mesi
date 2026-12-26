@@ -76,11 +76,7 @@ exempt from the cap (`middleware.ResponseWriter.LimitOnlyIf`), but the shared
 response writer still buffers it in full, so the cap is not a memory guard for
 unparsed pages.
 
-> **Known cache caveat:** with `cache_backend` enabled, the core cache stores
-> only the fragment body and a cache hit returns `isEsiResponse=false`
-> (`mesi/fetch.go`), so a signalling fragment is parsed on the first request
-> and its nested includes stay raw on later cached requests. Do not combine
-> `cache_backend` with `parse_on_header` until the core caches the ESI signal.
+Cached fragments retain the origin ESI signal.
 
 ```yaml
 http:

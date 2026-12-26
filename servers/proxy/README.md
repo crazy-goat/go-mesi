@@ -48,6 +48,8 @@ mesi-proxy --backend http://localhost:8081 --listen :8080
 
 ### Parent body limit
 
+`--parse-on-header` checks the origin's ESI response signal for each fragment. Cached fragments retain that signal, so nested includes render the same on cache hits and fresh fetches.
+
 `--max-body-size` bounds the HTML page that the proxy holds in memory before it runs ESI on it. It does not limit single includes. Only `text/html` responses are counted (with `--parse-on-header`, only those with `Edge-control: dca=esi`, because the others are not parsed). If the upstream `Content-Length` is over the limit the decision is made at once; otherwise it is made when the buffered size crosses the limit. In `pass` mode the part buffered so far and the rest are streamed to the client unchanged. In `error` mode the rest is read and dropped (not buffered) and the client gets `502 Bad Gateway`. `HEAD` requests are never limited. A negative size or an unknown mode makes the proxy exit at start-up.
 
 ## Docker
