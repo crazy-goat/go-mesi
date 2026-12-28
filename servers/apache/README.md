@@ -356,12 +356,8 @@ MesiCacheTTL 60
   `ParseJson` — older builds log `MesiParseOnHeader set but libgomesi
   lacks ParseJson; MesiParseOnHeader ignored for fetched fragments (...)`,
   while the top-level response filter still honours the directive.
-  **Cache caveat:** the core cache stores only the fragment body, and a
-  cache hit reports no ESI signal, so with `MesiCacheBackend` enabled a
-  signalling fragment is parsed on the first request but its nested
-  includes stay raw on later cached requests — do not combine the two,
-  or avoid nested includes in fragments (the same caveat as Caddy's
-  `parse_on_header`). **Deviation from the feature request:** #172
+  Cached fragments retain the origin ESI signal.
+  **Deviation from the feature request:** #172
   proposed a `Surrogate-Control: content="ESI/1.0"` substring check; the
   implementation uses the repository's established request contract,
   `Edge-control: dca=esi` (the same as the core, Caddy, CLI and proxy),
