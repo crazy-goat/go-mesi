@@ -115,7 +115,7 @@ func securityPolicyFingerprint(config EsiParserConfig) string {
 	}
 	sort.Slice(hosts, func(i, j int) bool { return string(hosts[i]) < string(hosts[j]) })
 	hostsJSON, _ := json.Marshal(hosts)
-	return fmt.Sprintf("|ssrf=ah:%s,bpi:%t,api4ah:%t,hc:%t",
+	return fmt.Sprintf("ah:%s,bpi:%t,api4ah:%t,hc:%t",
 		string(hostsJSON), config.BlockPrivateIPs, config.AllowPrivateIPsForAllowedHosts,
 		config.HTTPClient != nil)
 }
