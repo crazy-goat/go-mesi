@@ -146,14 +146,8 @@ mesi {
   **not** protect memory for pages that are not parsed. This matches the
   standalone proxy's `--parse-on-header`; a streaming pass-through in
   `middleware.ResponseWriter` is a follow-up (#253).
-- **Known cache caveat:** with `cache_backend` enabled, a fragment served from
-  cache is not re-parsed even when the origin signalled ESI. The core cache
-  stores only the body, and `mesi/fetch.go` returns `isEsiResponse=false` on a
-  cache hit, so a signalling fragment can be parsed on the first request and
-  left with raw `<esi:include>` tags on later (cached) requests. Do not combine
-  `cache_backend` with `parse_on_header` until the core caches the ESI signal
-  together with the body, or make sure fragments do not contain nested
-  includes.
+- Cached fragments retain the origin ESI signal, so nested includes are
+  parsed consistently after a cache hit.
 - Responses without the header keep their upstream headers and
   `Content-Length`; the middleware adds no `Surrogate-Control`.
 

@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/quick"
+	"testing/synctest"
 	"time"
 )
 
@@ -320,48 +321,60 @@ func TestNilHTTPClientFallsBackToDefault(t *testing.T) {
 	}
 }
 
+type gatedFragmentTransport struct {
+	release <-chan struct{}
+}
+
+func (gt gatedFragmentTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	<-gt.release
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Body:       io.NopCloser(strings.NewReader("fragment" + r.URL.Path)),
+	}, nil
+}
+
 func TestMESIParseWorkerPoolRespectsMaxWorkers(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping concurrency test in short mode")
 	}
 
-	var maxConcurrent atomic.Int64
-	var current atomic.Int64
+	synctest.Test(t, func(t *testing.T) {
+		const maxWorkers = 2
+		release := make(chan struct{})
+		transport := &countingTransport{rt: gatedFragmentTransport{release: release}}
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		v := current.Add(1)
-		for {
-			old := maxConcurrent.Load()
-			if v <= old || maxConcurrent.CompareAndSwap(old, v) {
-				break
+		config := CreateDefaultConfig()
+		config.MaxWorkers = maxWorkers
+		config.MaxDepth = 1
+		config.BlockPrivateIPs = false
+		// Disable the HTTP semaphore so it cannot hide extra workers.
+		config.MaxConcurrentRequests = 0
+		config.HTTPClient = &http.Client{Transport: transport}
+
+		const includes = 10
+		var input string
+		for i := 0; i < includes; i++ {
+			input += `<!--esi <esi:include src="/` + strconv.Itoa(i) + `"/>-->`
+		}
+
+		done := make(chan string)
+		go func() { done <- MESIParse(input, config) }()
+
+		// Wait until all runnable workers reach the gate before any request completes.
+		synctest.Wait()
+		if got := transport.cur.Load(); got != maxWorkers {
+			t.Errorf("concurrent includes before release = %d, want %d (MaxWorkers=%d)", got, maxWorkers, maxWorkers)
+		}
+		close(release)
+
+		result := <-done
+		for i := 0; i < includes; i++ {
+			want := "fragment/" + strconv.Itoa(i)
+			if !strings.Contains(result, want) {
+				t.Errorf("result %q is missing %q", result, want)
 			}
 		}
-		time.Sleep(50 * time.Millisecond)
-		current.Add(-1)
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("content"))
-	}))
-	defer server.Close()
-
-	config := CreateDefaultConfig()
-	config.MaxWorkers = 2
-	config.DefaultUrl = server.URL + "/"
-	config.MaxDepth = 1
-	config.BlockPrivateIPs = false
-	// Disable HTTP-level semaphore to test worker pool independently
-	config.MaxConcurrentRequests = 0
-
-	var input string
-	for i := 0; i < 10; i++ {
-		input += `<!--esi <esi:include src="` + server.URL + `/` + strconv.Itoa(i) + `"/>-->`
-	}
-
-	MESIParse(input, config)
-
-	mc := maxConcurrent.Load()
-	if mc > 2 {
-		t.Errorf("max concurrent includes = %d, want <= 2 (MaxWorkers=2)", mc)
-	}
+	})
 }
 
 func TestMESIParseMixedStaticAndESI(t *testing.T) {
