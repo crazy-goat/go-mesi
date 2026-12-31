@@ -6,7 +6,7 @@ toolchain go1.26.2
 
 require (
 	github.com/caddyserver/caddy/v2 v2.11.9
-	github.com/redis/go-redis/v9 v9.23.0
+	github.com/redis/go-redis/v9 v9.24.1
 )
 
 require (
