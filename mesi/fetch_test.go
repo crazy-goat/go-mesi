@@ -781,6 +781,7 @@ func TestFetchSameKeyDedupSingleUpstreamHit(t *testing.T) {
 		hitCount.Add(1)
 		close(slowStart)
 		<-release
+		w.Header().Set("Edge-Control", "dca=esi")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("DEDUP"))
 	}))
@@ -798,16 +799,17 @@ func TestFetchSameKeyDedupSingleUpstreamHit(t *testing.T) {
 	url := server.URL + "/dedup"
 
 	type result struct {
-		out string
-		err error
+		out   string
+		isESI bool
+		err   error
 	}
 	results := make(chan result, 2)
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		out, _, err := singleFetchUrlWithContext(url, config, context.Background())
-		results <- result{out, err}
+		out, isESI, err := singleFetchUrlWithContext(url, config, context.Background())
+		results <- result{out, isESI, err}
 	}()
 	<-slowStart
 
@@ -817,12 +819,12 @@ func TestFetchSameKeyDedupSingleUpstreamHit(t *testing.T) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		out, _, err := singleFetchUrlWithContext(url, config, context.Background())
-		results <- result{out, err}
+		out, isESI, err := singleFetchUrlWithContext(url, config, context.Background())
+		results <- result{out, isESI, err}
 	}()
 	for {
 		inflightMu.Lock()
-		lock := inflightLocks["dedup:"+url+securityPolicyFingerprint(config)]
+		lock := inflightLocks[fragmentCacheKey("dedup:"+url, config)]
 		registered := lock != nil && lock.refCount == 2
 		inflightMu.Unlock()
 		if registered {
@@ -841,8 +843,8 @@ func TestFetchSameKeyDedupSingleUpstreamHit(t *testing.T) {
 		if res.err != nil {
 			t.Errorf("unexpected error: %v", res.err)
 		}
-		if res.out != "DEDUP" {
-			t.Errorf("unexpected output %q", res.out)
+		if res.out != "DEDUP" || !res.isESI {
+			t.Errorf("output = %q, ESI = %t, want DEDUP with ESI enabled", res.out, res.isESI)
 		}
 	}
 	if got := hitCount.Load(); got != 1 {
@@ -879,7 +881,7 @@ func TestInflightLockMapPrunesIdleEntries(t *testing.T) {
 		}
 	}
 	for i := 0; i < uniqueKeys; i++ {
-		key := "prune:" + server.URL + "/" + strconv.Itoa(i) + securityPolicyFingerprint(config)
+		key := fragmentCacheKey("prune:"+server.URL+"/"+strconv.Itoa(i), config)
 		if _, exists := inflightLocks[key]; exists {
 			t.Errorf("idle lock %q was not pruned", key)
 		}
@@ -962,7 +964,7 @@ func TestInflightLockMapConcurrentSameKeySerialization(t *testing.T) {
 			<-started
 		}
 	}
-	key := "serialize:" + server.URL + "/same" + securityPolicyFingerprint(config)
+	key := fragmentCacheKey("serialize:"+server.URL+"/same", config)
 	for {
 		inflightMu.Lock()
 		lock := inflightLocks[key]
@@ -1350,8 +1352,8 @@ func TestFetchWithCache(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	val, ok, _ := cache.Get(ctx, "test:"+url+securityPolicyFingerprint(config))
-	if !ok || val != "cached content" {
+	val, ok, _ := cache.Get(ctx, fragmentCacheKey("test:"+url, config))
+	if !ok || val != "0cached content" {
 		t.Fatalf("cache miss or wrong value: ok=%v, val=%s", ok, val)
 	}
 }
@@ -1448,8 +1450,8 @@ func TestFetchWithCache_EsiResponse(t *testing.T) {
 	if content2 != "esi content" {
 		t.Fatalf("expected cached 'esi content', got '%s'", content2)
 	}
-	if isEsi2 {
-		t.Fatalf("expected isEsi=false for cached response")
+	if !isEsi2 {
+		t.Fatalf("expected isEsi=true for cached response")
 	}
 	if callCount != 1 {
 		t.Fatalf("expected 0 HTTP calls (cached), got %d", callCount)
@@ -1989,7 +1991,7 @@ func TestFetchCacheKeyUnicodePolicyIsolation(t *testing.T) {
 	cache := NewMemoryCache(100, time.Hour)
 	startURL := "http://127.0.0.1/start"
 	keyFor := func(config EsiParserConfig) string {
-		return "test:" + startURL + securityPolicyFingerprint(config)
+		return fragmentCacheKey("test:"+startURL, config)
 	}
 
 	// Policy A allowlists the exact non-ASCII host İ.example: the redirect
@@ -2014,7 +2016,7 @@ func TestFetchCacheKeyUnicodePolicyIsolation(t *testing.T) {
 	if data != "SECRET" {
 		t.Fatalf("expected SECRET, got %q", data)
 	}
-	if val, ok, _ := cache.Get(context.Background(), keyFor(policyA)); !ok || val != "SECRET" {
+	if val, ok, _ := cache.Get(context.Background(), keyFor(policyA)); !ok || val != "0SECRET" {
 		t.Fatalf("policy-A body not cached: ok=%v, val=%q", ok, val)
 	}
 
