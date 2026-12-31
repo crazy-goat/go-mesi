@@ -21,6 +21,23 @@ jobs:
     name: Docs
     uses: crazy-goat/.github/.github/workflows/docs-check.yml@main
 
+  traefik-readme:
+    name: Traefik README
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+          cache: false
+
+      - name: Check README configuration options
+        working-directory: servers/traefik
+        run: go test -count=1 -run '^TestREADMEConfigurationOptions$' readme_configuration_test.go
+
   lint:
     name: Lint
     needs: changes
@@ -481,7 +498,7 @@ jobs:
 
   ci-ok:
     name: ci-ok
-    needs: [changes, docs, lint, test, apache-test, yaegi-check, traefik-test, cli-test, cli-e2e-test, proxy-test, nginx-test, caddy-test, frankenphp-test, roadrunner-test, php-ext-test]
+    needs: [changes, docs, traefik-readme, lint, test, apache-test, yaegi-check, traefik-test, cli-test, cli-e2e-test, proxy-test, nginx-test, caddy-test, frankenphp-test, roadrunner-test, php-ext-test]
     runs-on: ubuntu-latest
     if: always()
     steps:
